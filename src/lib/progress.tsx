@@ -87,6 +87,24 @@ export function levelOf(xp: number) {
   return cur
 }
 
+// 进度导出 / 导入（用于备份，避免换机或清缓存丢失一年积累）
+export const PROGRESS_KEY = KEY
+
+export function exportProgress(): string {
+  return localStorage.getItem(KEY) ?? JSON.stringify(defaultProgress())
+}
+
+export function importProgress(json: string): boolean {
+  try {
+    const data = JSON.parse(json)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false
+    localStorage.setItem(KEY, JSON.stringify(data))
+    return true
+  } catch {
+    return false
+  }
+}
+
 interface ProgressCtx {
   progress: Progress
   todayTasks: DayTasks

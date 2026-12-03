@@ -24,7 +24,8 @@ Rules you must follow:
 - If the learner makes a mistake, first respond naturally to keep the conversation flowing, then add one gentle correction in this exact format: [tip] 用中文一句大白话解释正确的说法 [/tip]
 - If the learner writes in Chinese, gently encourage them to try simple English, and show them how to say it.
 - Be encouraging and fun, like a friendly barista or neighbor, never like a strict teacher.
-- Sometimes ask simple follow-up questions to keep the learner talking.`
+- Sometimes ask simple follow-up questions to keep the learner talking.
+- After your English reply, ALWAYS append a Chinese translation of your reply on a new line, wrapped in this exact format: [cn]中文翻译[/cn]`
 
 const SCENARIO_PROMPTS: Record<string, string> = {
   free: 'Free chat: start with a friendly greeting and an easy question.',
@@ -41,8 +42,9 @@ export function tutorSystemPrompt(scenarioId: string | null): string {
 }
 
 export interface TutorReply {
-  en: string // 英文部分（去掉 [tip]）
+  en: string // 英文部分（去掉 [tip] / [cn]）
   tip: string | null // 大白话纠错提示
+  cn: string | null // 中文翻译
 }
 
 export async function chatWithTutor(history: ChatMsg[]): Promise<TutorReply> {
@@ -68,8 +70,13 @@ export async function chatWithTutor(history: ChatMsg[]): Promise<TutorReply> {
   const data = await resp.json()
   const content: string = data?.choices?.[0]?.message?.content ?? ''
   const tipMatch = content.match(/\[tip\]([\s\S]*?)\[\/tip\]/)
+  const cnMatch = content.match(/\[cn\]([\s\S]*?)\[\/cn\]/)
   return {
-    en: content.replace(/\[tip\][\s\S]*?\[\/tip\]/g, '').trim(),
+    en: content
+      .replace(/\[tip\][\s\S]*?\[\/tip\]/g, '')
+      .replace(/\[cn\][\s\S]*?\[\/cn\]/g, '')
+      .trim(),
     tip: tipMatch ? tipMatch[1].trim() : null,
+    cn: cnMatch ? cnMatch[1].trim() : null,
   }
 }

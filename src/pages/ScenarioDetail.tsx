@@ -15,13 +15,14 @@ import {
   Mic,
   Volume2,
   Repeat,
+  Square,
 } from 'lucide-react'
 import { scenarioById } from '../data/scenarios'
 import { allWords } from '../data/vocabulary'
 import { wordImages, scenarioObjects } from '../data/wordImages'
 import { useProgress } from '../lib/progress'
 import { speak, stopSpeak } from '../lib/speech'
-import { canRecognize, listenOnce, scoreSpeech } from '../lib/recognize'
+import { canRecognize, listenOnce, scoreSpeech, startSpeech, type SpeechSession } from '../lib/recognize'
 import SpeakButton from '../components/SpeakButton'
 
 const steps = [
@@ -568,6 +569,42 @@ function RetellStep({
   const [showPatterns, setShowPatterns] = useState(false)
   const [done, setDone] = useState(alreadyDone)
 
+  const stt = canRecognize()
+  const youLines = scenario.lines.filter((l) => l.name === 'You').map((l) => l.en).join(' ')
+  const [recording, setRecording] = useState(false)
+  const [liveText, setLiveText] = useState('')
+  const [retellText, setRetellText] = useState('')
+  const [retellScore, setRetellScore] = useState<number | null>(null)
+  const sessionRef = useRef<SpeechSession | null>(null)
+
+  useEffect(() => () => sessionRef.current?.cancel(), [])
+
+  const toggleRetellRecord = () => {
+    if (recording) {
+      sessionRef.current?.stop()
+      return
+    }
+    setLiveText('')
+    setRetellText('')
+    setRetellScore(null)
+    const session = startSpeech({
+      onInterim: (t) => setLiveText(t),
+      onEnd: (final) => {
+        setRecording(false)
+        sessionRef.current = null
+        setLiveText('')
+        if (final) {
+          setRetellText(final)
+          setRetellScore(scoreSpeech(youLines, final))
+        }
+      },
+    })
+    if (session) {
+      sessionRef.current = session
+      setRecording(true)
+    }
+  }
+
   if (done) {
     return (
       <div className="rounded-3xl bg-card p-8 text-center shadow-sm">
@@ -602,6 +639,46 @@ function RetellStep({
           ))}
         </ol>
       </div>
+
+      {stt && (
+        <div className="mt-3 rounded-2xl bg-card p-4 shadow-sm">
+          <p className="text-xs font-semibold text-muted-foreground">开口复述 · 录音会自动转文字并打分</p>
+          <button
+            type="button"
+            onClick={toggleRetellRecord}
+            className={`press mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-semibold shadow-sm ${
+              recording ? 'animate-pulse bg-red-500 text-white' : 'bg-primary text-primary-foreground'
+            }`}
+          >
+            {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-5 w-5" />}
+            {recording ? '正在听… 点我结束' : '开口复述整场戏'}
+          </button>
+          {recording && liveText && (
+            <p className="mt-2 rounded-lg bg-background px-3 py-2 font-en text-sm leading-relaxed text-muted-foreground">
+              {liveText}
+            </p>
+          )}
+          {!recording && retellText && (
+            <div className="mt-3 rounded-xl bg-background p-3">
+              <p className="font-en text-sm leading-relaxed">{retellText}</p>
+              {retellScore !== null && (
+                <p className="mt-2 text-sm font-medium">
+                  覆盖度{' '}
+                  <span
+                    className={`font-en text-xl font-extrabold ${
+                      retellScore >= 60 ? 'text-[hsl(var(--success))]' : retellScore >= 30 ? 'text-accent' : 'text-destructive'
+                    }`}
+                  >
+                    {retellScore}
+                  </span>
+                  <span className="text-muted-foreground"> / 100</span>
+                </p>
+              )}
+              <p className="mt-1 text-xs text-muted-foreground">对照下面「偷看答案」，看看漏了哪句没说出来。</p>
+            </div>
+          )}
+        </div>
+      )}
 
       <button type="button" onClick={() => setShowPatterns((v) => !v)} className="press mt-3 w-full rounded-2xl bg-secondary py-3 text-sm font-medium">
         {showPatterns ? '收起句型锦囊' : '句型锦囊（复习核心句型）'}

@@ -89,7 +89,7 @@ export default function Words() {
     <div className="mx-auto max-w-md px-4 pb-28 pt-6">
       <h1 className="text-2xl font-bold tracking-tight">高频词闯关</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        512 个最常用单词，按场景分组。学过的词会按 1/3/7/15/30 天自动回来找你复习。
+        480 个最常用单词，按场景分组。学过的词会按 1/3/7/15/30 天自动回来找你复习。
       </p>
 
       <div className="mt-5 grid grid-cols-3 gap-2.5">

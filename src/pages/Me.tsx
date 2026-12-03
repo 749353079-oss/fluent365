@@ -1,10 +1,47 @@
-import { useState } from 'react'
-import { Flame, Star, BookOpen, Layers, CalendarDays, Smartphone, AudioLines, Play, RotateCcw } from 'lucide-react'
-import { useProgress, levelOf, levels, todayStr } from '../lib/progress'
+import { useRef, useState } from 'react'
+import { Flame, Star, BookOpen, Layers, CalendarDays, Smartphone, AudioLines, Play, RotateCcw, Download, Upload } from 'lucide-react'
+import { useProgress, levelOf, levels, todayStr, exportProgress, importProgress, type Progress } from '../lib/progress'
 import { wordStats } from '../lib/srs'
 import { listEnglishVoices, getSavedVoiceName, saveVoiceName, speak } from '../lib/speech'
 
 const PREVIEW = 'Hi! Nice to meet you. Let\'s practice English together.'
+
+function Heatmap({ progress }: { progress: Progress }) {
+  const days = 84 // 最近 12 周
+  const end = new Date()
+  const start = new Date(end)
+  start.setDate(start.getDate() - (days + end.getDay()))
+  const total = days + end.getDay()
+  const weeks: { ds: string; active: boolean; future: boolean }[][] = []
+  let cur: { ds: string; active: boolean; future: boolean }[] = []
+  for (let i = 0; i <= total; i++) {
+    const d = new Date(start)
+    d.setDate(d.getDate() + i)
+    const ds = todayStr(d)
+    const future = ds > todayStr()
+    cur.push({ ds, active: !future && !!progress.tasks[ds], future })
+    if (cur.length === 7) {
+      weeks.push(cur)
+      cur = []
+    }
+  }
+  if (cur.length) weeks.push(cur)
+  return (
+    <div className="no-scrollbar flex gap-1 overflow-x-auto pb-1">
+      {weeks.map((week, wi) => (
+        <div key={wi} className="flex shrink-0 flex-col gap-1">
+          {week.map((day, di) => (
+            <div
+              key={di}
+              title={day.ds}
+              className={`h-3 w-3 rounded-[3px] ${day.future ? 'bg-transparent' : day.active ? 'bg-accent' : 'bg-secondary'}`}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export default function Me() {
   const { progress, resetProgress } = useProgress()
@@ -21,6 +58,27 @@ export default function Me() {
     ) + 1,
   )
   const activeDays = Object.keys(progress.tasks).length
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const handleExport = () => {
+    const blob = new Blob([exportProgress()], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `fluent365-progress-${todayStr()}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImportFile = (file: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const ok = importProgress(String(reader.result ?? ''))
+      if (ok) window.location.reload()
+      else window.alert('导入失败：文件内容不是有效的进度备份。')
+    }
+    reader.readAsText(file)
+  }
 
   return (
     <div className="mx-auto max-w-md px-4 pb-28 pt-6">
@@ -67,6 +125,20 @@ export default function Me() {
             <p className="text-xs text-muted-foreground">{label}</p>
           </div>
         ))}
+      </div>
+
+      {/* 打卡热力图 */}
+      <div className="mt-4 rounded-2xl bg-card p-5 shadow-sm">
+        <div className="flex items-center justify-between">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <CalendarDays className="h-4 w-4 text-primary" />
+            最近打卡
+          </p>
+          <p className="text-xs text-muted-foreground">{activeDays} 个活跃日</p>
+        </div>
+        <div className="mt-3">
+          <Heatmap progress={progress} />
+        </div>
       </div>
 
       {/* 装到手机 */}
@@ -130,12 +202,52 @@ export default function Me() {
           为什么这样设计
         </p>
         <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-muted-foreground">
-          <li>· 高频词优先：先学覆盖日常 90% 的 2000 词</li>
+          <li>· 高频词优先：先学覆盖日常场景的 480 个高频词</li>
           <li>· 间隔重复：单词按 1/3/7/15/30 天曲线回来复习</li>
           <li>· 整块记忆：句型当整块记，不抠语法术语</li>
           <li>· 复述输出：能脱稿说出来，才算真的学会</li>
           <li>· 每天 35 分钟：通勤 + 晚间，比周末突击有效</li>
         </ul>
+      </div>
+
+      {/* 数据备份 */}
+      <div className="mt-4 rounded-2xl bg-card p-5 shadow-sm">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <Download className="h-4 w-4 text-primary" />
+          备份学习进度
+        </p>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+          进度存在本机浏览器里，换手机或清缓存会丢。定期导出保存，需要时再导入即可恢复。
+        </p>
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={handleExport}
+            className="press flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-sm font-medium text-primary-foreground"
+          >
+            <Download className="h-4 w-4" />
+            导出备份
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="press flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-medium"
+          >
+            <Upload className="h-4 w-4" />
+            导入备份
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) handleImportFile(f)
+            e.target.value = ''
+          }}
+        />
       </div>
 
       {/* 重置进度 */}

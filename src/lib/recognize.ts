@@ -75,6 +75,83 @@ export function listenOnce(timeoutMs = 8000): Promise<string | null> {
   })
 }
 
+export interface SpeechSession {
+  stop: () => void
+  cancel: () => void
+}
+
+// 持续识别：支持实时 interim 结果 + 手动停止 + 静音自动结束
+export function startSpeech(opts: {
+  onInterim: (text: string) => void
+  onEnd: (finalText: string) => void
+  maxMs?: number
+}): SpeechSession | null {
+  const Ctor = getRecognitionCtor()
+  if (!Ctor) return null
+  const rec = new Ctor()
+  rec.lang = 'en-US'
+  rec.interimResults = true
+  rec.maxAlternatives = 1
+  rec.continuous = false
+
+  let finalText = ''
+  let lastInterim = ''
+  let ended = false
+  let timer = 0
+  const finish = () => {
+    if (ended) return
+    ended = true
+    window.clearTimeout(timer)
+    opts.onEnd((finalText || lastInterim).trim())
+  }
+
+  rec.onresult = (e) => {
+    let interim = ''
+    for (let i = 0; i < e.results.length; i++) {
+      const r = e.results[i]
+      const t = r[0]?.transcript ?? ''
+      if (r.isFinal) finalText += t + ' '
+      else interim += t
+    }
+    finalText = finalText.trim()
+    lastInterim = interim.trim()
+    opts.onInterim((finalText + ' ' + lastInterim).trim())
+  }
+  rec.onerror = () => finish()
+  rec.onend = () => finish()
+
+  timer = window.setTimeout(() => {
+    try {
+      rec.stop()
+    } catch {
+      /* ignore */
+    }
+  }, opts.maxMs ?? 20000)
+
+  try {
+    rec.start()
+  } catch {
+    finish()
+    return null
+  }
+  return {
+    stop: () => {
+      try {
+        rec.stop()
+      } catch {
+        /* ignore */
+      }
+    },
+    cancel: () => {
+      try {
+        rec.abort()
+      } catch {
+        /* ignore */
+      }
+    },
+  }
+}
+
 // 相似度打分：把识别文本和目标句子规范化后对比（0-100）
 function normalize(s: string): string[] {
   return s

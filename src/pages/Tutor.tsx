@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, Send, Mic, KeyRound, Sparkles, Loader2, Volume2 } from 'lucide-react'
+import { ArrowLeft, Send, Mic, Square, KeyRound, Sparkles, Loader2, Volume2, Languages } from 'lucide-react'
 import { getApiKey, setApiKey, chatWithTutor, tutorSystemPrompt, type ChatMsg } from '../lib/tutor'
 import { speak, stopSpeak } from '../lib/speech'
-import { canRecognize, listenOnce } from '../lib/recognize'
+import { canRecognize, startSpeech, type SpeechSession } from '../lib/recognize'
 import { useProgress } from '../lib/progress'
 
 interface Bubble {
   from: 'me' | 'emma'
   en: string
   tip?: string | null
+  cn?: string | null
 }
 
 const sceneChoices = [
@@ -21,24 +22,52 @@ const sceneChoices = [
   { id: 'first-day-intro', name: '新同事欢迎', en: 'Teammate' },
 ]
 
+const CHAT_KEY = 'fluent365-tutor-chat'
+
+function loadChat(): { scene: string; bubbles: Bubble[]; history: ChatMsg[] } {
+  try {
+    const raw = localStorage.getItem(CHAT_KEY)
+    if (!raw) return { scene: 'free', bubbles: [], history: [] }
+    const d = JSON.parse(raw)
+    return {
+      scene: typeof d.scene === 'string' ? d.scene : 'free',
+      bubbles: Array.isArray(d.bubbles) ? d.bubbles : [],
+      history: Array.isArray(d.history) ? d.history : [],
+    }
+  } catch {
+    return { scene: 'free', bubbles: [], history: [] }
+  }
+}
+
 export default function Tutor() {
   const { addXp } = useProgress()
   const [key, setKey] = useState(getApiKey())
   const [keyInput, setKeyInput] = useState('')
-  const [scene, setScene] = useState('free')
-  const [bubbles, setBubbles] = useState<Bubble[]>([])
-  const [history, setHistory] = useState<ChatMsg[]>([])
+  const initialChat = useMemo(() => loadChat(), [])
+  const [scene, setScene] = useState(initialChat.scene)
+  const [bubbles, setBubbles] = useState<Bubble[]>(initialChat.bubbles)
+  const [history, setHistory] = useState<ChatMsg[]>(initialChat.history)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)
+  const [liveText, setLiveText] = useState('')
+  const [cnShown, setCnShown] = useState<Set<number>>(new Set())
   const [error, setError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const sessionRef = useRef<SpeechSession | null>(null)
   const stt = canRecognize()
 
-  useEffect(() => () => stopSpeak(), [])
+  useEffect(() => () => { stopSpeak(); sessionRef.current?.cancel() }, [])
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [bubbles, busy])
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_KEY, JSON.stringify({ scene, bubbles, history }))
+    } catch {
+      /* ignore */
+    }
+  }, [scene, bubbles, history])
 
   const startChat = async (sceneId: string) => {
     setScene(sceneId)
@@ -49,7 +78,7 @@ export default function Tutor() {
     setError('')
     try {
       const first = await chatWithTutor([sys, { role: 'user', content: '(The learner just arrived. You start the conversation.)' }])
-      setBubbles([{ from: 'emma', en: first.en, tip: first.tip }])
+      setBubbles([{ from: 'emma', en: first.en, tip: first.tip, cn: first.cn }])
       setHistory([sys, { role: 'assistant', content: first.en }])
       speak(first.en)
     } catch (e) {
@@ -70,7 +99,7 @@ export default function Tutor() {
     setError('')
     try {
       const reply = await chatWithTutor(newHistory)
-      setBubbles((b) => [...b, { from: 'emma', en: reply.en, tip: reply.tip }])
+      setBubbles((b) => [...b, { from: 'emma', en: reply.en, tip: reply.tip, cn: reply.cn }])
       setHistory([...newHistory, { role: 'assistant', content: reply.en }])
       speak(reply.en)
       addXp(5)
@@ -81,11 +110,47 @@ export default function Tutor() {
     }
   }
 
-  const talk = async () => {
-    setListening(true)
-    const text = await listenOnce(9000)
-    setListening(false)
-    if (text) send(text)
+  const toggleVoice = () => {
+    if (listening) {
+      // 再点一下：结束录音，识别文字落进输入框
+      sessionRef.current?.stop()
+      return
+    }
+    setLiveText('')
+    setError('')
+    const session = startSpeech({
+      onInterim: (t) => setLiveText(t),
+      onEnd: (finalText) => {
+        setListening(false)
+        sessionRef.current = null
+        setLiveText('')
+        if (finalText) setInput(finalText)
+      },
+    })
+    if (session) {
+      sessionRef.current = session
+      setListening(true)
+    }
+  }
+
+  const toggleCn = (i: number) =>
+    setCnShown((prev) => {
+      const next = new Set(prev)
+      if (next.has(i)) next.delete(i)
+      else next.add(i)
+      return next
+    })
+
+  const clearChat = () => {
+    if (window.confirm('清空与 Emma 的对话记录？此操作不可撤销。')) {
+      setBubbles([])
+      setHistory([])
+      try {
+        localStorage.removeItem(CHAT_KEY)
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   // ---- 未配置 key 的设置页 ----
@@ -135,16 +200,25 @@ export default function Tutor() {
     <div className="mx-auto flex h-dvh max-w-md flex-col px-4 pt-4">
       <Header
         right={
-          <button
-            type="button"
-            onClick={() => {
-              setApiKey('')
-              setKey('')
-            }}
-            className="press rounded-full bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-sm"
-          >
-            更换 Key
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={clearChat}
+              className="press rounded-full bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-sm"
+            >
+              清空对话
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setApiKey('')
+                setKey('')
+              }}
+              className="press rounded-full bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-sm"
+            >
+              更换 Key
+            </button>
+          </div>
         }
       />
 
@@ -183,14 +257,33 @@ export default function Tutor() {
               {b.from === 'emma' && <p className="text-[10px] font-semibold text-accent">Emma</p>}
               <p className="font-en text-sm leading-relaxed">{b.en}</p>
               {b.from === 'emma' && (
-                <button
-                  type="button"
-                  onClick={() => speak(b.en)}
-                  className="press mt-1.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground"
-                >
-                  <Volume2 className="h-3.5 w-3.5" />
-                  再听一遍
-                </button>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => speak(b.en)}
+                    className="press inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    再听一遍
+                  </button>
+                  {b.cn && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCn(i)}
+                      className={`press inline-flex items-center gap-1 text-[11px] ${
+                        cnShown.has(i) ? 'font-semibold text-primary' : 'text-muted-foreground'
+                      }`}
+                    >
+                      <Languages className="h-3.5 w-3.5" />
+                      {cnShown.has(i) ? '收起译文' : '译'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {b.from === 'emma' && b.cn && cnShown.has(i) && (
+                <p className="mt-1.5 rounded-lg bg-background px-2.5 py-1.5 text-xs leading-relaxed text-muted-foreground">
+                  {b.cn}
+                </p>
               )}
               {b.tip && (
                 <p className="mt-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs leading-relaxed text-foreground">
@@ -212,32 +305,41 @@ export default function Tutor() {
         <div ref={bottomRef} />
       </div>
 
+      {/* 录音状态提示 */}
+      {listening && (
+        <div className="flex items-center gap-2 px-1 pb-1 text-xs font-medium text-red-500">
+          <span className="h-2 w-2 animate-ping rounded-full bg-red-500" />
+          正在听你说… 说完停一下会自动结束，或点麦克风结束
+        </div>
+      )}
+
       {/* 输入区 */}
       <div className="safe-bottom flex items-center gap-2 pb-4 pt-2">
         {stt && (
           <button
             type="button"
-            onClick={talk}
-            disabled={listening || busy}
-            className={`press flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-sm ${
-              listening ? 'bg-accent text-white' : 'bg-card'
+            onClick={toggleVoice}
+            disabled={busy}
+            className={`press flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-sm transition-colors ${
+              listening ? 'animate-pulse bg-red-500 text-white ring-4 ring-red-500/25' : 'bg-card'
             }`}
-            aria-label="语音输入"
+            aria-label={listening ? '结束录音' : '语音输入'}
           >
-            <Mic className="h-5 w-5" />
+            {listening ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-5 w-5" />}
           </button>
         )}
         <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && send(input)}
+          value={listening ? liveText : input}
+          onChange={(e) => !listening && setInput(e.target.value)}
+          onKeyDown={(e) => !listening && e.key === 'Enter' && send(input)}
+          readOnly={listening}
           placeholder={listening ? '正在听你说…' : '用英语回一句，别怕错…'}
           className="h-12 min-w-0 flex-1 rounded-full border bg-card px-4 font-en text-sm shadow-sm outline-none focus:ring-2 focus:ring-ring"
         />
         <button
           type="button"
           onClick={() => send(input)}
-          disabled={busy || !input.trim()}
+          disabled={busy || listening || !input.trim()}
           className="press flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-sm disabled:opacity-50"
           aria-label="发送"
         >

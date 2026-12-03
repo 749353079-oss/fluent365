@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Routes, Route, Outlet, useLocation } from 'react-router'
 import { ProgressProvider } from './lib/progress'
 import TabBar from './components/TabBar'
+import Onboarding from './components/Onboarding'
 import Home from './pages/Home'
 import Scenarios from './pages/Scenarios'
 import ScenarioDetail from './pages/ScenarioDetail'
@@ -28,10 +29,23 @@ function ScrollToTop() {
   return null
 }
 
+function OnboardingGate() {
+  const [show, setShow] = useState(() => {
+    try {
+      return !localStorage.getItem('fluent365-onboarded')
+    } catch {
+      return false
+    }
+  })
+  if (!show) return null
+  return <Onboarding onDone={() => setShow(false)} />
+}
+
 export default function App() {
   return (
     <ProgressProvider>
       <ScrollToTop />
+      <OnboardingGate />
       <Routes>
         <Route element={<WithTabs />}>
           <Route path="/" element={<Home />} />
