@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* 冷白纸面 + 墨青 + 活力橙 */
+    --background: 204 33% 98%;
+    --foreground: 207 32% 16%;
+    --card: 0 0% 100%;
+    --card-foreground: 207 32% 16%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 207 32% 16%;
+    --primary: 190 70% 26%;
+    --primary-foreground: 190 40% 97%;
+    --secondary: 204 25% 93%;
+    --secondary-foreground: 207 32% 20%;
+    --muted: 204 22% 94%;
+    --muted-foreground: 208 12% 42%;
+    --accent: 22 92% 50%;
+    --accent-foreground: 0 0% 100%;
+    --success: 152 55% 34%;
+    --success-foreground: 150 40% 97%;
+    --destructive: 0 74% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 205 20% 89%;
+    --input: 205 20% 89%;
+    --ring: 190 70% 26%;
+    --radius: 1rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    padding-top: env(safe-area-inset-top);
+    font-family:
+      'Lexend',
+      -apple-system,
+      BlinkMacSystemFont,
+      'PingFang SC',
+      'Hiragino Sans GB',
+      'Microsoft YaHei',
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /* 中文不用斜体 */
+  :lang(zh) {
+    font-style: normal !important;
+  }
+}
+
+@layer utilities {
+  .font-en {
+    font-family: 'Lexend', sans-serif;
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .press {
+    @apply transition-transform duration-150 ease-out active:scale-[0.98];
+  }
+}
