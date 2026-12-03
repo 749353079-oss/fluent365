@@ -24,7 +24,7 @@ export default function Scenarios() {
               className={`press block overflow-hidden rounded-2xl bg-card shadow-sm ${done ? 'opacity-70' : ''}`}
             >
               <div className="relative">
-                <img src={`/scenes/${s.id}.jpg`} alt={s.titleCn} className="h-32 w-full object-cover" loading="lazy" />
+                <img src={`scenes/${s.id}.jpg`} alt={s.titleCn} className="h-32 w-full object-cover" loading="lazy" />
                 {done && (
                   <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-[hsl(var(--success))] px-2 py-1 text-[10px] font-semibold text-white">
                     <CheckCircle2 className="h-3 w-3" />

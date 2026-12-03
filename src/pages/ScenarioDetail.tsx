@@ -34,7 +34,7 @@ const steps = [
 
 type StepId = (typeof steps)[number]['id']
 
-const sceneImg = (id: string) => `/scenes/${id}.jpg`
+const sceneImg = (id: string) => `scenes/${id}.jpg`
 
 export default function ScenarioDetail() {
   const { id } = useParams()

@@ -96,7 +96,7 @@ export default function Home() {
       {todayScenario && (
         <Link to={`/scenarios/${todayScenario.id}`} className="press mt-5 block overflow-hidden rounded-3xl shadow-md">
           <div className="relative">
-            <img src={`/scenes/${todayScenario.id}.jpg`} alt={todayScenario.titleCn} className="h-44 w-full object-cover" />
+            <img src={`scenes/${todayScenario.id}.jpg`} alt={todayScenario.titleCn} className="h-44 w-full object-cover" />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-4 pt-10">
               <p className="text-[11px] font-medium text-white/80">今日主场戏</p>
               <p className="font-en text-lg font-bold leading-snug text-white">{todayScenario.title}</p>
