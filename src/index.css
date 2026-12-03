@@ -36,10 +36,17 @@
   }
   html {
     -webkit-tap-highlight-color: transparent;
+    /* 防止 iOS 横屏/自动放大字号导致文字溢出 */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: hidden;
   }
   body {
     @apply bg-background text-foreground;
     padding-top: env(safe-area-inset-top);
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
     font-family:
       'Lexend',
       -apple-system,
