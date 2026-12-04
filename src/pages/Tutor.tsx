@@ -49,6 +49,7 @@ export default function Tutor() {
   const [history, setHistory] = useState<ChatMsg[]>(initialChat.history)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [lang, setLang] = useState<'en' | 'zh'>('en')
   const [recording, setRecording] = useState(false)
   const [recSec, setRecSec] = useState(0)
   const [slideCancel, setSlideCancel] = useState(false)
@@ -124,6 +125,7 @@ export default function Tutor() {
     setRecSec(0)
     setError('')
     const session = startSpeech({
+      lang: lang === 'zh' ? 'zh-CN' : 'en-US',
       onInterim: () => {},
       onEnd: (finalText) => {
         setRecording(false)
@@ -289,31 +291,31 @@ export default function Tutor() {
               {b.from === 'emma' && <p className="text-[10px] font-semibold text-accent">Emma</p>}
               <p className="font-en text-sm leading-relaxed">{b.en}</p>
               {b.from === 'emma' && (
-                <div className="mt-1.5 flex items-center gap-3">
+                <div className="mt-2 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => speak(b.en)}
-                    className="press inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                    className="press inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-medium text-foreground"
                   >
-                    <Volume2 className="h-3.5 w-3.5" />
+                    <Volume2 className="h-4 w-4" />
                     再听一遍
                   </button>
                   {b.cn && (
                     <button
                       type="button"
                       onClick={() => toggleCn(i)}
-                      className={`press inline-flex items-center gap-1 text-[11px] ${
-                        cnShown.has(i) ? 'font-semibold text-primary' : 'text-muted-foreground'
+                      className={`press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
+                        cnShown.has(i) ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'
                       }`}
                     >
-                      <Languages className="h-3.5 w-3.5" />
-                      {cnShown.has(i) ? '收起译文' : '译'}
+                      <Languages className="h-4 w-4" />
+                      {cnShown.has(i) ? '收起译文' : '看中文'}
                     </button>
                   )}
                 </div>
               )}
               {b.from === 'emma' && b.cn && cnShown.has(i) && (
-                <p className="mt-1.5 rounded-lg bg-background px-2.5 py-1.5 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-2 rounded-lg bg-background px-3 py-2 text-sm leading-relaxed text-foreground">
                   {b.cn}
                 </p>
               )}
@@ -355,6 +357,33 @@ export default function Tutor() {
         </div>
       )}
 
+      {/* 语言切换 */}
+      <div className="flex items-center justify-between pb-1">
+        <div className="flex rounded-full bg-secondary p-0.5">
+          <button
+            type="button"
+            onClick={() => setLang('en')}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium ${
+              lang === 'en' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
+            }`}
+          >
+            English
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang('zh')}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium ${
+              lang === 'zh' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
+            }`}
+          >
+            中文
+          </button>
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {lang === 'zh' ? '听不懂就说中文，Emma 中英对照教你' : '卡住了就切到中文'}
+        </span>
+      </div>
+
       {/* 输入区 */}
       <div className="safe-bottom flex items-center gap-2 pb-4 pt-2">
         {stt && (
@@ -375,7 +404,7 @@ export default function Tutor() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && send(input)}
-          placeholder="用英语回一句，别怕错…"
+          placeholder={lang === 'zh' ? '用中文问 Emma…' : '用英语回一句，别怕错…'}
           className="h-12 min-w-0 flex-1 rounded-full border bg-card px-4 font-en text-sm shadow-sm outline-none focus:ring-2 focus:ring-ring"
         />
         <button

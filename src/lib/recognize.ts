@@ -85,11 +85,12 @@ export function startSpeech(opts: {
   onInterim: (text: string) => void
   onEnd: (finalText: string) => void
   maxMs?: number
+  lang?: string
 }): SpeechSession | null {
   const Ctor = getRecognitionCtor()
   if (!Ctor) return null
   const rec = new Ctor()
-  rec.lang = 'en-US'
+  rec.lang = opts.lang ?? 'en-US'
   rec.interimResults = true
   rec.maxAlternatives = 1
   rec.continuous = false
