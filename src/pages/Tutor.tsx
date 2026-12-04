@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, Send, Mic, Square, KeyRound, Sparkles, Loader2, Volume2, Languages } from 'lucide-react'
+import { ArrowLeft, Send, Mic, KeyRound, Sparkles, Loader2, Volume2, Languages } from 'lucide-react'
 import { getApiKey, setApiKey, chatWithTutor, tutorSystemPrompt, type ChatMsg } from '../lib/tutor'
 import { speak, stopSpeak } from '../lib/speech'
 import { canRecognize, startSpeech, type SpeechSession } from '../lib/recognize'
@@ -49,12 +49,14 @@ export default function Tutor() {
   const [history, setHistory] = useState<ChatMsg[]>(initialChat.history)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  const [listening, setListening] = useState(false)
-  const [liveText, setLiveText] = useState('')
+  const [recording, setRecording] = useState(false)
+  const [recSec, setRecSec] = useState(0)
+  const [slideCancel, setSlideCancel] = useState(false)
   const [cnShown, setCnShown] = useState<Set<number>>(new Set())
   const [error, setError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
   const sessionRef = useRef<SpeechSession | null>(null)
+  const cancelRef = useRef(false)
   const stt = canRecognize()
 
   useEffect(() => () => { stopSpeak(); sessionRef.current?.cancel() }, [])
@@ -68,6 +70,11 @@ export default function Tutor() {
       /* ignore */
     }
   }, [scene, bubbles, history])
+  useEffect(() => {
+    if (!recording) return
+    const t = setInterval(() => setRecSec((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [recording])
 
   const startChat = async (sceneId: string) => {
     setScene(sceneId)
@@ -110,27 +117,52 @@ export default function Tutor() {
     }
   }
 
-  const toggleVoice = () => {
-    if (listening) {
-      // 再点一下：结束录音，识别文字落进输入框
-      sessionRef.current?.stop()
-      return
-    }
-    setLiveText('')
+  const startHold = () => {
+    if (busy) return
+    cancelRef.current = false
+    setSlideCancel(false)
+    setRecSec(0)
     setError('')
     const session = startSpeech({
-      onInterim: (t) => setLiveText(t),
+      onInterim: () => {},
       onEnd: (finalText) => {
-        setListening(false)
+        setRecording(false)
         sessionRef.current = null
-        setLiveText('')
-        if (finalText) setInput(finalText)
+        if (!cancelRef.current && finalText) send(finalText)
       },
     })
     if (session) {
       sessionRef.current = session
-      setListening(true)
+      setRecording(true)
     }
+  }
+
+  const releaseHold = () => {
+    sessionRef.current?.stop()
+  }
+
+  const cancelHold = () => {
+    cancelRef.current = true
+    setRecording(false)
+    sessionRef.current?.cancel()
+  }
+
+  const onMicPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    startHold()
+  }
+
+  const onMicPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!recording) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const off = e.clientY < rect.top - 50
+    cancelRef.current = off
+    setSlideCancel(off)
+  }
+
+  const onMicPointerUp = () => {
+    if (cancelRef.current) cancelHold()
+    else releaseHold()
   }
 
   const toggleCn = (i: number) =>
@@ -305,11 +337,21 @@ export default function Tutor() {
         <div ref={bottomRef} />
       </div>
 
-      {/* 录音状态提示 */}
-      {listening && (
-        <div className="flex items-center gap-2 px-1 pb-1 text-xs font-medium text-red-500">
-          <span className="h-2 w-2 animate-ping rounded-full bg-red-500" />
-          正在听你说… 说完停一下会自动结束，或点麦克风结束
+      {/* 按住说话的录音浮层 */}
+      {recording && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div
+            className={`flex h-24 w-24 items-center justify-center rounded-full transition-colors ${
+              slideCancel ? 'bg-muted-foreground/70' : 'animate-pulse bg-red-500'
+            }`}
+          >
+            <Mic className="h-10 w-10 text-white" />
+          </div>
+          <p className="mt-5 text-lg font-semibold text-white">
+            {slideCancel ? '松开手指，取消发送' : '正在听你说…'}
+          </p>
+          <p className="mt-1 text-xs text-white/70">{slideCancel ? '上滑可取消' : '松开发送 · 上滑取消'}</p>
+          <p className="mt-3 font-en text-2xl font-bold tabular-nums text-white">{recSec}s</p>
         </div>
       )}
 
@@ -318,28 +360,28 @@ export default function Tutor() {
         {stt && (
           <button
             type="button"
-            onClick={toggleVoice}
+            onPointerDown={onMicPointerDown}
+            onPointerMove={onMicPointerMove}
+            onPointerUp={onMicPointerUp}
+            onPointerCancel={cancelHold}
             disabled={busy}
-            className={`press flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-sm transition-colors ${
-              listening ? 'animate-pulse bg-red-500 text-white ring-4 ring-red-500/25' : 'bg-card'
-            }`}
-            aria-label={listening ? '结束录音' : '语音输入'}
+            className="press flex h-12 w-12 shrink-0 touch-none select-none items-center justify-center rounded-full bg-card shadow-sm"
+            aria-label="按住说话"
           >
-            {listening ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-5 w-5" />}
+            <Mic className="h-5 w-5" />
           </button>
         )}
         <input
-          value={listening ? liveText : input}
-          onChange={(e) => !listening && setInput(e.target.value)}
-          onKeyDown={(e) => !listening && e.key === 'Enter' && send(input)}
-          readOnly={listening}
-          placeholder={listening ? '正在听你说…' : '用英语回一句，别怕错…'}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && send(input)}
+          placeholder="用英语回一句，别怕错…"
           className="h-12 min-w-0 flex-1 rounded-full border bg-card px-4 font-en text-sm shadow-sm outline-none focus:ring-2 focus:ring-ring"
         />
         <button
           type="button"
           onClick={() => send(input)}
-          disabled={busy || listening || !input.trim()}
+          disabled={busy || !input.trim()}
           className="press flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-sm disabled:opacity-50"
           aria-label="发送"
         >
